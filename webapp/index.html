@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat</title>
+
+</head>
+<body>
+<aside id="side">
+  <header>
+    <h1 id="title">Chat</h1>
+    <select id="chat" title="Chat component"></select>
+  </header>
+  <button id="new" class="primary">New conversation</button>
+  <input id="filter" type="search" placeholder="Filter conversations">
+  <ul id="sessions"></ul>
+</aside>
+<main>
+  <div id="bar">
+    <button id="menu" title="Conversations">☰</button>
+    <span id="stitle">New conversation</span>
+    <button id="rename" class="icon" title="Rename conversation" hidden>✎</button>
+    <span class="grow"></span>
+    <div id="ctx" title="Context window"><div id="ctxfill"></div><span id="ctxtext"></span></div>
+    <select id="model" title="Model"></select>
+    <button id="del" title="Delete conversation">Delete</button>
+  </div>
+  <div id="log"></div>
+  <form id="form">
+    <textarea id="input" rows="1" placeholder="Ask anything…" autofocus></textarea>
+    <button id="send" class="primary" type="submit">Send</button>
+    <button id="stop" type="button" hidden>Stop</button>
+  </form>
+</main>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
