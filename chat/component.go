@@ -215,10 +215,14 @@ How to work:
 
 	PromptViam = `Viam machine: the viam_* tools reach the user's Viam machine, its components (sensors, cameras, motors, ...) and services. List resources before guessing names.`
 
-	PromptViamFull = ` viam_do_command can change things or move hardware: only use it when the user asks for that action, and say what you did.`
+	PromptViamFull = ` viam_set_switch, viam_do_command, and the job tools change things or move hardware: only use them when the user asks for that action, and say what you did. Lights, plugs, and relays are usually switches (0 = off, 1 = on). Schedules are jobs in the machine config (viam_list_jobs, viam_set_job, viam_delete_job); cron times are in the machine's local time.`
 
 	PromptWeb = `Web: web_search and fetch_page reach the public internet for current information. Searches and URLs leave the user's network, so never put names, addresses, or anything else you learned from private tools into them; search for the public facts only. Cite pages by title and URL.`
 )
+
+// DefaultPrompt is the system prompt this config gets when system_prompt is
+// not set, given the prompt text its tool components ask for.
+func (c *Config) DefaultPrompt(extra ...string) string { return c.defaultPrompt(extra) }
 
 // defaultPrompt assembles the system prompt; extra is the prompt text tool
 // components asked for, in config order.
@@ -335,7 +339,7 @@ func NewComponent(ctx context.Context, name resource.Name, conf *Config, deps De
 		cfg:      cfg,
 		client:   client,
 		st:       st,
-		machine:  &Machine{Access: cfg.ViamAccess, Logger: logger},
+		machine:  &Machine{Access: cfg.ViamAccess, Logger: logger, Self: name.ShortName()},
 		toolErrs: map[string]string{},
 
 		chatModels: deps.ChatModels,
@@ -434,12 +438,18 @@ func (c *component) instructions(now time.Time) string {
 	c.mu.Lock()
 	cfg := c.cfg
 	c.mu.Unlock()
+	return Instructions(cfg.UserName, cfg.UserEmails, now)
+}
+
+// Instructions is a session's fixed context for a user: who they are and
+// the date the conversation started.
+func Instructions(userName string, userEmails []string, now time.Time) string {
 	var b strings.Builder
-	if cfg.UserName != "" {
-		fmt.Fprintf(&b, "The user is %s.", cfg.UserName)
+	if userName != "" {
+		fmt.Fprintf(&b, "The user is %s.", userName)
 	}
-	if len(cfg.UserEmails) > 0 {
-		fmt.Fprintf(&b, " Their email addresses: %s.", strings.Join(cfg.UserEmails, ", "))
+	if len(userEmails) > 0 {
+		fmt.Fprintf(&b, " Their email addresses: %s.", strings.Join(userEmails, ", "))
 	}
 	if b.Len() > 0 {
 		b.WriteString("\n")
@@ -470,7 +480,7 @@ func (c *component) create(ctx context.Context, cmd map[string]any) (*agent.Sess
 }
 
 // Verbs lists the DoCommand verbs.
-var Verbs = append(append([]string{}, agent.CommandVerbs...), "chat", "status")
+var Verbs = append(append([]string{}, agent.CommandVerbs...), "chat", "prompt", "run_tool", "status")
 
 // DoCommand dispatches on cmd["command"]. Besides the shared session verbs
 // (see agent.Commands), "chat" is a one-call convenience: it creates a
@@ -496,6 +506,19 @@ func (c *component) DoCommand(ctx context.Context, cmd map[string]any) (map[stri
 			out["session_id"] = id
 		}
 		return out, err
+	case "prompt":
+		return c.prompt(ctx, cmd)
+	case "run_tool":
+		// Runs a viam_* tool without the model; scheduled jobs use it
+		// to set switches and call other tools that take arguments.
+		tool, _ := cmd["tool"].(string)
+		args, _ := cmd["args"].(map[string]any)
+		out, err := c.machine.RunTool(ctx, tool, args)
+		if err != nil {
+			c.logger.Warnf("run_tool %s: %v", tool, err)
+			return nil, err
+		}
+		return map[string]any{"result": out}, nil
 	case "status", "":
 		return c.Status(ctx)
 	case "help":
@@ -506,6 +529,45 @@ func (c *component) DoCommand(ctx context.Context, cmd map[string]any) (map[stri
 		return nil, agent.UnknownCommand(verb, Verbs)
 	}
 	return out, err
+}
+
+// prompt runs one self-contained prompt in a fresh session and returns the
+// reply: for scheduled jobs, e.g. {"command": "prompt", "text": "If I'm in
+// a meeting now, turn the office light red..."}. The session is deleted
+// afterwards unless "keep" is true, so job runs don't fill the chat list.
+// Options: "title", "model", "wait_ms" (default 5 minutes).
+func (c *component) prompt(ctx context.Context, cmd map[string]any) (map[string]any, error) {
+	text, _ := cmd["text"].(string)
+	if strings.TrimSpace(text) == "" {
+		return nil, errors.New(`prompt needs "text"`)
+	}
+	title, _ := cmd["title"].(string)
+	if title == "" {
+		title = "Scheduled: " + agent.Clip(text, 60)
+	}
+	s, err := c.create(ctx, map[string]any{"title": title, "model": cmd["model"]})
+	if err != nil {
+		return nil, err
+	}
+	wait := cmd["wait_ms"]
+	if wait == nil {
+		wait = float64(5 * 60 * 1000)
+	}
+	out, _, err := c.cmds.Do(ctx, map[string]any{"command": "ask", "session_id": s.ID(), "text": text, "wait_ms": wait})
+	if keep, _ := cmd["keep"].(bool); !keep {
+		if derr := c.mgr.Delete(context.Background(), s.ID()); derr != nil {
+			c.logger.Warnf("deleting prompt session %s: %v", s.ID(), derr)
+		}
+	} else if out != nil {
+		out["session_id"] = s.ID()
+	}
+	if err != nil {
+		c.logger.Warnf("prompt %q: %v", title, err)
+		return nil, err
+	}
+	reply, _ := out["reply"].(string)
+	c.logger.Infof("prompt %q: %s", title, agent.Clip(reply, 500))
+	return out, nil
 }
 
 // Status reports the tools, models, and loaded sessions.

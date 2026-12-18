@@ -125,7 +125,7 @@ func TestMachineTools(t *testing.T) {
 		t.Fatal("off has tools")
 	}
 	read := toolMap((&Machine{Access: ViamRead, Robot: fm}).Tools())
-	if _, ok := read["viam_do_command"]; ok || len(read) != 2 {
+	if _, ok := read["viam_do_command"]; ok || len(read) != 3 {
 		t.Fatalf("read access: %v", read)
 	}
 	ctx := context.Background()
@@ -283,3 +283,11 @@ func TestWebPrompt(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+type calDoer struct{ got map[string]any }
+
+func (d *calDoer) DoCommand(_ context.Context, cmd map[string]any) (map[string]any, error) {
+	d.got = cmd
+	return map[string]any{"now": "2026-12-18 11:40 EST", "events": []any{map[string]any{"summary": "1:1", "rooms": []any{"A1"}}}}, nil
+}
+

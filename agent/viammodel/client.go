@@ -20,15 +20,26 @@ func NewClient(svc chatmodel.Service, model string) llm.Client {
 	return &client{svc: svc, model: model}
 }
 
+// NewClientWith is NewClient with a hook that adjusts each request before
+// it is sent, e.g. to turn thinking off or ask for JSON.
+func NewClientWith(svc chatmodel.Service, model string, edit func(*chatmodel.ChatRequest)) llm.Client {
+	return &client{svc: svc, model: model, edit: edit}
+}
+
 // client is an agent model backend that talks to a Viam ChatModel service.
 // It never reaches a model server directly: the service owns that.
 type client struct {
 	svc   chatmodel.Service
 	model string // the service's model id; empty means its default
+	edit  func(*chatmodel.ChatRequest)
 }
 
 func (c *client) Chat(ctx context.Context, req *llm.Request, onDelta func(llm.Delta)) (*llm.Response, error) {
-	stream, err := c.svc.Chat(ctx, toChatRequest(c.model, req), nil)
+	cr := toChatRequest(c.model, req)
+	if c.edit != nil {
+		c.edit(&cr)
+	}
+	stream, err := c.svc.Chat(ctx, cr, nil)
 	if err != nil {
 		return nil, err
 	}

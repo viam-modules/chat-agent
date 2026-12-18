@@ -3,6 +3,7 @@ module github.com/viam-modules/chat-agent
 go 1.26.10
 
 require (
+	github.com/robfig/cron/v3 v3.0.1
 	go.mongodb.org/mongo-driver/v2 v2.10.1
 	go.viam.com/rdk v1.20.1
 )
