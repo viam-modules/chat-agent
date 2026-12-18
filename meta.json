@@ -1,0 +1,38 @@
+{
+  "$schema": "https://dl.viam.dev/module.schema.json",
+  "module_id": "viam:chat-agent",
+  "visibility": "public",
+  "url": "https://github.com/viam-modules/chat-agent",
+  "description": "Chat with models served through Viam's chat model API: a tool-using agent that keeps conversations in MongoDB and can use the Viam machine, your components, MCP servers, and web search; a browser UI; and a private SearXNG for web search.",
+  "models": [
+    {
+      "api": "rdk:component:generic",
+      "model": "viam:chat-agent:agent",
+      "short_description": "Chat sessions with a model from a chat_model service, with pluggable tools: the Viam machine, tool and search components, MCP servers, web search."
+    },
+    {
+      "api": "rdk:component:generic",
+      "model": "viam:chat-agent:webapp",
+      "short_description": "Browser UI (port 8888 by default, Viam TypeScript SDK) for conversations with one or more chat agents."
+    },
+    {
+      "api": "rdk:component:generic",
+      "model": "viam:chat-agent:searxng",
+      "short_description": "Installs and runs a private SearXNG metasearch instance on 127.0.0.1 for the agent's web_search."
+    }
+  ],
+  "entrypoint": "bin/chat-agent-module",
+  "build": {
+    "setup": "make setup-linux",
+    "build": "make module.tar.gz",
+    "path": "module.tar.gz",
+    "arch": ["linux/amd64", "linux/arm64"]
+  },
+  "applications": [
+    {
+      "name": "chat-agent",
+      "type": "single_machine",
+      "entrypoint": "webapp/dist/index.html"
+    }
+  ]
+}
