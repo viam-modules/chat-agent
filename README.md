@@ -32,7 +32,11 @@ Go programs can build agents on them too.
 Tools come from config, so a chat can reach your machine, your data, or the web:
 
 - **The Viam machine** (`viam_access`: `off`, `read` (default), or `full`): `viam_list_resources`
-  and `viam_get_readings` for any component; `full` adds `viam_do_command` on any resource. It
+  and `viam_get_readings` for any component (switches report their position and labels), and
+  `viam_list_jobs`; `full` adds `viam_set_switch`, `viam_do_command` on any resource, and
+  `viam_set_job` / `viam_delete_job`, which edit the part's `jobs` (cron in the machine's local time,
+  a Go duration, or `continuous`) through the app API. Jobs can only call no-argument methods or
+  DoCommand, so a scheduled switch change is a job calling this component's `run_tool`. It
   connects with the machine credentials viam-server gives the module.
 - **Search components** (`search_components`): any component whose DoCommand answers
   `{"command": "search", "query", "limit"}` with `{"results": [{"id", "title", "snippet", "date",
@@ -97,6 +101,13 @@ DoCommand:
 - `{"command": "chat", "text": "is the porch light on?"}`: one call. Creates a session when
   there's no `session_id`, waits for the answer, and returns `reply` and `session_id`. Pass the
   `session_id` back to continue the conversation.
+- `{"command": "prompt", "text": "If I have a meeting in room A1 now, ..."}`: runs one
+  self-contained prompt in a fresh session, logs and returns the `reply`, and deletes the session
+  unless `keep` is true. Made for scheduled jobs that ask the model to check something and act.
+  Options: `title`, `model`, `wait_ms` (default 5 minutes).
+- `{"command": "run_tool", "tool": "viam_set_switch", "args": {"name": "porch-light", "position": 0}}`:
+  runs one `viam_*` tool directly, with no model. Jobs that `viam_set_job` writes for switch
+  schedules use it.
 - The shared session verbs: `create_session`, `send` (returns at once), `ask` (waits), `events`
   (long-poll with `after` and `wait_ms`; includes the reply as it streams), `cancel`, `get_session`
   (`messages: true` for the history), `list_sessions`, `set_model`, `set_title`, `unload_session`,
