@@ -290,4 +290,3 @@ func (d *calDoer) DoCommand(_ context.Context, cmd map[string]any) (map[string]a
 	d.got = cmd
 	return map[string]any{"now": "2026-12-18 11:40 EST", "events": []any{map[string]any{"summary": "1:1", "rooms": []any{"A1"}}}}, nil
 }
-
