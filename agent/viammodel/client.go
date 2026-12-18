@@ -5,6 +5,7 @@ package viammodel
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -77,7 +78,7 @@ func toChatRequest(model string, req *llm.Request) chatmodel.ChatRequest {
 		out.Messages = append(out.Messages, cm)
 	}
 	for _, t := range req.Tools {
-		out.Tools = append(out.Tools, chatmodel.Tool{Name: t.Name, Description: t.Description, Parameters: t.Parameters})
+		out.Tools = append(out.Tools, chatmodel.Tool{Name: t.Name, Description: t.Description, Parameters: plainJSON(t.Parameters)})
 	}
 	if req.MaxTokens > 0 || req.Temperature != nil {
 		out.Sampling = &chatmodel.SamplingParams{Temperature: req.Temperature}
@@ -85,6 +86,26 @@ func toChatRequest(model string, req *llm.Request) chatmodel.ChatRequest {
 			n := uint32(req.MaxTokens) //nolint:gosec // positive, bounded by the context window
 			out.Sampling.MaxTokens = &n
 		}
+	}
+	return out
+}
+
+// plainJSON round-trips m through JSON so it holds only the types
+// structpb accepts (map[string]any, []any, float64, string, bool, nil).
+// Tool schemas built in Go often use []string (e.g. "required" or
+// "enum"), which the service client cannot send to a ChatModel in
+// another process.
+func plainJSON(m map[string]any) map[string]any {
+	if m == nil {
+		return nil
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return m
+	}
+	var out map[string]any
+	if err := json.Unmarshal(b, &out); err != nil {
+		return m
 	}
 	return out
 }
