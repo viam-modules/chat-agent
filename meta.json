@@ -8,12 +8,12 @@
     {
       "api": "rdk:component:generic",
       "model": "viam:chat-agent:agent",
-      "short_description": "Chat sessions with a model from a chat_model service, with pluggable tools: the Viam machine, tool and search components, MCP servers, web search."
+      "short_description": "Tool-using chat agent over a chat_model service: Viam machine, components, MCP servers, web search."
     },
     {
       "api": "rdk:component:generic",
       "model": "viam:chat-agent:webapp",
-      "short_description": "Browser UI (port 8888 by default, Viam TypeScript SDK) for conversations with one or more chat agents."
+      "short_description": "Browser UI (port 8888 by default) for conversations with one or more chat agents."
     },
     {
       "api": "rdk:component:generic",
