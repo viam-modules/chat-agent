@@ -5,7 +5,7 @@ go 1.26.10
 require (
 	github.com/robfig/cron/v3 v3.0.1
 	go.mongodb.org/mongo-driver/v2 v2.10.1
-	go.viam.com/rdk v1.20.1
+	go.viam.com/rdk v1.21.0
 )
 
 require github.com/boxes-ltd/imaging v1.7.5 // indirect
@@ -206,7 +206,7 @@ require (
 	go.uber.org/goleak v1.3.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	go.uber.org/zap v1.28.0 // indirect
-	go.viam.com/api v0.1.622 // indirect
+	go.viam.com/api v0.1.623 // indirect
 	go.viam.com/test v1.2.4 // indirect
 	go.viam.com/utils v0.18.0
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
