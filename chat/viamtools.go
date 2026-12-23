@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -36,7 +37,10 @@ const (
 // runs on, through a robot client built from the module's environment.
 type Machine struct {
 	Access string
-	Logger logging.Logger
+	// Switches are the only switches the agent may set when Access is not
+	// ViamFull. ViamFull may set any switch.
+	Switches []string
+	Logger   logging.Logger
 	// Robot, if set, is used instead of dialing (tests, simulations).
 	Robot MachineAPI
 	// Config, if set, is used instead of the machine part's config in
@@ -132,10 +136,39 @@ func (m *Machine) resource(ctx context.Context, name string) (resource.Resource,
 
 // Tools returns the machine tools for the access level.
 func (m *Machine) Tools() []*agent.Tool {
-	if m.Access == ViamOff || m.Access == "" {
-		return nil
+	var tools []*agent.Tool
+	switch m.Access {
+	case ViamFull:
+		return append(m.readTools(), m.fullTools()...)
+	case ViamRead:
+		tools = m.readTools()
 	}
-	tools := []*agent.Tool{
+	if len(m.Switches) > 0 {
+		name := agent.String("switch name")
+		name["enum"] = m.Switches
+		tools = append(tools, m.setSwitchTool(name))
+	}
+	return tools
+}
+
+// setSwitchTool is viam_set_switch, with the schema of its name argument.
+func (m *Machine) setSwitchTool(name map[string]any) *agent.Tool {
+	return &agent.Tool{
+		Def: llm.Tool{
+			Name: "viam_set_switch",
+			Description: "Set a switch on the Viam machine (rdk:component:switch, e.g. a light, plug, or relay) to a position. " +
+				"Two-position switches are usually 0 = off and 1 = on. The result shows the switch's position and position labels.",
+			Parameters: agent.Object(map[string]any{
+				"name":     name,
+				"position": agent.Integer("position to set, from 0"),
+			}, "name", "position"),
+		},
+		Run: m.setSwitch,
+	}
+}
+
+func (m *Machine) readTools() []*agent.Tool {
+	return []*agent.Tool{
 		{
 			Def: llm.Tool{
 				Name:        "viam_list_resources",
@@ -166,27 +199,16 @@ func (m *Machine) Tools() []*agent.Tool {
 			Run:      m.listJobs,
 		},
 	}
-	if m.Access != ViamFull {
-		return tools
-	}
+}
+
+func (m *Machine) fullTools() []*agent.Tool {
 	self := m.Self
 	if self == "" {
 		self = "chat"
 	}
-	return append(tools,
-		&agent.Tool{
-			Def: llm.Tool{
-				Name: "viam_set_switch",
-				Description: "Set a switch on the Viam machine (rdk:component:switch, e.g. a light, plug, or relay) to a position. " +
-					"Two-position switches are usually 0 = off and 1 = on; viam_get_readings shows a switch's position labels.",
-				Parameters: agent.Object(map[string]any{
-					"name":     agent.String("switch name"),
-					"position": agent.Integer("position to set, from 0"),
-				}, "name", "position"),
-			},
-			Run: m.setSwitch,
-		},
-		&agent.Tool{
+	return []*agent.Tool{
+		m.setSwitchTool(agent.String("switch name")),
+		{
 			Def: llm.Tool{
 				Name: "viam_do_command",
 				Description: "Send a DoCommand to any resource on the Viam machine and return its answer. This can change things or move hardware: " +
@@ -198,7 +220,7 @@ func (m *Machine) Tools() []*agent.Tool {
 			},
 			Run: m.doCommand,
 		},
-		&agent.Tool{
+		{
 			Def: llm.Tool{
 				Name: "viam_set_job",
 				Description: "Add a scheduled job to the Viam machine's config, or replace the job with the same name. viam-server runs it on the schedule. " +
@@ -217,7 +239,7 @@ func (m *Machine) Tools() []*agent.Tool {
 			},
 			Run: m.setJob,
 		},
-		&agent.Tool{
+		{
 			Def: llm.Tool{
 				Name:        "viam_delete_job",
 				Description: "Remove a scheduled job from the Viam machine's config by name.",
@@ -225,7 +247,7 @@ func (m *Machine) Tools() []*agent.Tool {
 			},
 			Run: m.deleteJob,
 		},
-	)
+	}
 }
 
 func (m *Machine) list(ctx context.Context, args string) (string, error) {
@@ -310,6 +332,9 @@ func (m *Machine) setSwitch(ctx context.Context, args string) (string, error) {
 	}
 	if a.Position == nil || *a.Position < 0 {
 		return "", errors.New("position is required (0 or more)")
+	}
+	if m.Access != ViamFull && !slices.Contains(m.Switches, a.Name) {
+		return "", fmt.Errorf("this chat may not set %q; it may set only: %s", a.Name, strings.Join(m.Switches, ", "))
 	}
 	res, err := m.resource(ctx, a.Name)
 	if err != nil {

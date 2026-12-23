@@ -48,6 +48,11 @@ type Config struct {
 	// "read" (default: list resources, read sensors), or "full" (also
 	// DoCommand on any resource).
 	ViamAccess string `json:"viam_access,omitempty"`
+	// ViamSwitches names the switches the agent may set without "full"
+	// access. With "off" they are all it can reach on the machine. Use it
+	// for a chat that reads text other people write (invites, mail), which
+	// could carry instructions.
+	ViamSwitches []string `json:"viam_switches,omitempty"`
 	// SearchComponents are components answering DoCommand search/get (see
 	// SearchSource); each becomes search_<name> and get_<name>.
 	SearchComponents []SearchSource `json:"search_components,omitempty"`
@@ -106,7 +111,7 @@ func (c *Config) withDefaults() Config {
 // toolsKey summarizes the settings that decide the tool set; a change
 // rebuilds the component.
 func (c *Config) toolsKey() string {
-	b, _ := json.Marshal([]any{c.ViamAccess, c.SearchComponents, c.ToolComponents, c.MCPServers, c.WebSearch})
+	b, _ := json.Marshal([]any{c.ViamAccess, c.ViamSwitches, c.SearchComponents, c.ToolComponents, c.MCPServers, c.WebSearch})
 	return string(b)
 }
 
@@ -118,8 +123,17 @@ func (c *Config) Validate(path string) ([]string, []string, error) {
 	default:
 		return nil, nil, fmt.Errorf("%s: viam_access must be off, read, or full", path)
 	}
+	if cfg.ViamAccess == ViamFull && len(cfg.ViamSwitches) > 0 {
+		return nil, nil, fmt.Errorf(`%s: viam_switches limits nothing when viam_access is "full", which can set every switch; use "off" or "read"`, path)
+	}
 	var deps []string
 	seen := map[string]bool{}
+	for _, n := range cfg.ViamSwitches {
+		if n == "" || seen["w:"+n] {
+			return nil, nil, fmt.Errorf("%s: viam_switches: empty or repeated name %q", path, n)
+		}
+		seen["w:"+n] = true
+	}
 	for i, s := range cfg.SearchComponents {
 		if s.Name == "" {
 			return nil, nil, fmt.Errorf("%s: search_components[%d]: name is required", path, i)
@@ -217,6 +231,9 @@ How to work:
 
 	PromptViamFull = ` viam_set_switch, viam_do_command, and the job tools change things or move hardware: only use them when the user asks for that action, and say what you did. Lights, plugs, and relays are usually switches (0 = off, 1 = on). Schedules are jobs in the machine config (viam_list_jobs, viam_set_job, viam_delete_job); cron times are in the machine's local time.`
 
+	// PromptViamSwitches is followed by the names in viam_switches.
+	PromptViamSwitches = `Viam machine switches: viam_set_switch changes things on the user's Viam machine. Only use it when the user asks for that action, and say what you did. You can set only these switches: `
+
 	PromptWeb = `Web: web_search and fetch_page reach the public internet for current information. Searches and URLs leave the user's network, so never put names, addresses, or anything else you learned from private tools into them; search for the public facts only. Cite pages by title and URL.`
 )
 
@@ -239,6 +256,9 @@ func (c *Config) defaultPrompt(extra []string) string {
 			p += PromptViamFull
 		}
 		parts = append(parts, p)
+	}
+	if c.ViamAccess != ViamFull && len(c.ViamSwitches) > 0 {
+		parts = append(parts, PromptViamSwitches+strings.Join(c.ViamSwitches, ", ")+".")
 	}
 	if c.WebSearch != nil {
 		parts = append(parts, PromptWeb)
@@ -339,7 +359,7 @@ func NewComponent(ctx context.Context, name resource.Name, conf *Config, deps De
 		cfg:      cfg,
 		client:   client,
 		st:       st,
-		machine:  &Machine{Access: cfg.ViamAccess, Logger: logger, Self: name.ShortName()},
+		machine:  &Machine{Access: cfg.ViamAccess, Switches: cfg.ViamSwitches, Logger: logger, Self: name.ShortName()},
 		toolErrs: map[string]string{},
 
 		chatModels: deps.ChatModels,
