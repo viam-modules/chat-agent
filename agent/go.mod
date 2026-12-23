@@ -5,7 +5,8 @@ go 1.26.10
 require (
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	go.mongodb.org/mongo-driver/v2 v2.10.1
-	go.viam.com/rdk v1.20.1
+	go.viam.com/rdk v1.21.0
+	google.golang.org/protobuf v1.36.12
 )
 
 require (
@@ -175,7 +176,7 @@ require (
 	go.uber.org/goleak v1.3.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	go.uber.org/zap v1.28.0 // indirect
-	go.viam.com/api v0.1.622 // indirect
+	go.viam.com/api v0.1.623 // indirect
 	go.viam.com/test v1.2.4 // indirect
 	go.viam.com/utils v0.18.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
@@ -197,7 +198,6 @@ require (
 	google.golang.org/genproto/googleapis/api v0.0.0-20261012220534-4341edf3f941 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261118221215-c8830f628b3f // indirect
 	google.golang.org/grpc v1.85.0 // indirect
-	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	nhooyr.io/websocket v1.8.7 // indirect
